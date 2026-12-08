@@ -8,7 +8,14 @@ export type SocialLink = {
   url: string;
 };
 
+
+export type PagesLink = {
+  label: string;
+  url: string;
+};
+
 export type SiteSettings = {
+  PagesLinks: PagesLink[];
   siteName: string;
   siteUrl: string;
   defaultTitle: string;
@@ -73,6 +80,23 @@ export type HomePageContent = {
     eyebrow: string;
     heading: string;
   };
+};
+
+export type CareersPageContent = {
+  title: string;
+  /** Rich-text HTML shown between the title and the open positions. */
+  body: string;
+  positionsHeading: string;
+  socialPrompt: string;
+};
+
+export type CareerPositionData = {
+  title: string;
+  html: string;
+};
+
+export type CareerPositionSummary = CareerPositionData & {
+  slug: string;
 };
 
 export type ProjectEntry = {

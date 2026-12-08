@@ -43,6 +43,7 @@
     "label": "Get in touch",
     "url": "https://calendly.com/produced_by_lucid/event-consultation"
   },
+
   "socialLinks": [
     {
       "label": "Instagram",
@@ -56,6 +57,15 @@
       "label": "X",
       "url": "#"
     }
+  ],
+
+  
+  "PagesLinks": [
+    {
+      "label": "Careers",
+      "url": "/careers"
+    }
+  
   ],
   "footerCopyright": "© 2026 Produced by Lucid. All rights reserved."
 }

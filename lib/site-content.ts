@@ -4,6 +4,9 @@ import path from 'node:path';
 import matter from 'gray-matter';
 import type {
   BlogPostData,
+  CareersPageContent,
+  CareerPositionData,
+  CareerPositionSummary,
   HomePageContent,
   PostDetail,
   PostSummary,
@@ -36,6 +39,44 @@ async function readCollectionJson<T>(directory: string) {
 export const getSiteSettings = cache(async () => readJsonFile<SiteSettings>('settings/site.json'));
 
 export const getHomePageContent = cache(async () => readJsonFile<HomePageContent>('pages/home.json'));
+
+export const getCareersPageContent = cache(async () =>
+  readJsonFile<CareersPageContent>('pages/careers.json'),
+);
+
+export const getCareerPositions = cache(async () => {
+  const filenames = await fs.readdir(path.join(CONTENT_ROOT, 'positions'));
+  const positions = await Promise.all(
+    filenames
+      .filter((filename) => filename.endsWith('.json'))
+      .map(async (filename) => {
+        const data = await readJsonFile<CareerPositionData>(path.join('positions', filename));
+        return {
+          slug: filename.replace(/\.json$/, ''),
+          title: data.title ?? '',
+          html: data.html ?? '',
+        } satisfies CareerPositionSummary;
+      }),
+  );
+
+  return positions.sort((left, right) => left.title.localeCompare(right.title));
+});
+
+export const getCareerPositionBySlug = cache(async (slug: string) => {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return null;
+  }
+
+  try {
+    const data = await readJsonFile<CareerPositionData>(path.join('positions', `${slug}.json`));
+    return { title: data.title ?? '', html: data.html ?? '' } satisfies CareerPositionData;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
+    throw error;
+  }
+});
 
 export const getProjects = cache(async () => {
   const entries = await readCollectionJson<ProjectEntry>('projects');

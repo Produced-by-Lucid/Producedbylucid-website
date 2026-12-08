@@ -33,6 +33,20 @@
 .prose-blog img { max-width: 100%; border-radius: 10px; display: block; margin: 1.5rem auto; }
 .prose-blog hr { border: none; border-top: 1px solid rgba(255,255,255,0.12); margin: 2rem 0; }
 
+.career-position-content { color: #55544f; font-size: 1rem; line-height: 1.7; }
+.career-position-content p { margin: 0 0 1rem; }
+.careers-intro { font-size: 0.95rem; line-height: 1.4; }
+.careers-intro.career-position-content h2 { margin: 2rem 0 0.75rem; color: #201e17; font-size: 0.875rem; font-weight: 800; text-transform: uppercase; }
+.career-position-content img { max-width: 100%; border-radius: 8px; }
+.career-position-content h2 { margin: 2rem 0 0.6rem; font-size: 1.5rem; font-weight: 700; }
+.career-position-content h3 { margin: 1.5rem 0 0.5rem; font-size: 1.2rem; }
+.career-position-content a { color: #a74d20; text-decoration: underline; text-underline-offset: 3px; }
+.career-position-content a.career-button { display: inline-block; margin: 0.25rem 0.5rem 0.75rem 0; border-radius: 9999px; background: #db612d; padding: 0.7rem 1.25rem; color: white; font-weight: 700; text-decoration: none; }
+.career-position-content a.career-button:hover { background: #a74d20; }
+.career-position-content ul { list-style: disc; margin: 0.75rem 0; padding-left: 1.5rem; }
+.career-position-content ol { list-style: decimal; margin: 0.75rem 0; padding-left: 1.5rem; }
+.career-position-content blockquote { margin: 1.25rem 0; border-left: 3px solid #db612d; padding-left: 1rem; font-style: italic; }
+
 html {
   scroll-behavior: smooth;
 }

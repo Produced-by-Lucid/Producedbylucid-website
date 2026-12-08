@@ -5,7 +5,7 @@ import './cms-dashboard.css';
 import { ADMIN_SESSION_KEY } from '@/lib/admin-session';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { LuRefreshCw, LuPanelLeftClose, LuPanelLeftOpen, LuArrowLeft, LuGripVertical, LuX, LuSave, LuChevronDown, LuChevronRight, LuLogOut, LuRotateCw, LuPencil, LuPlus, LuTrash2, LuVideo, LuImage } from 'react-icons/lu';
-import BlogEditor from './BlogEditor';
+import BlogEditor, { CareerPositionEditor, CareersPageEditor } from './BlogEditor';
 import CmsReorderableCards from './CmsReorderableCards';
 
 // ---------------------------------------------------------------------------
@@ -47,10 +47,12 @@ function isImageField(fieldKey: string, value: string) {
 // ---------------------------------------------------------------------------
 
 const HOME_PAGE_FILE = 'pages/home.json';
+const CAREERS_PAGE_FILE = 'pages/careers.json';
 const SITE_SETTINGS_FILE = 'settings/site.json';
 const BLOG_POSTS_PREFIX = 'posts/';
 const PROJECTS_PREFIX = 'projects/';
 const TESTIMONIALS_PREFIX = 'testimonials/';
+const POSITIONS_PREFIX = 'positions/';
 
 // The ordered list of editable sections on the home page.
 // Each "key" must match a top-level key in content/pages/home.json.
@@ -686,16 +688,18 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
   const [loadingContent, setLoadingContent] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
+  const [creatingPosition, setCreatingPosition] = useState(false);
   const [error, setError] = useState<string | null>(null);    // Error message shown at bottom of editor
   const [status, setStatus] = useState<string | null>(null);  // Success message (e.g. "Saved at ...")
 
   // --- UI state ---
   const [activeSidebarTab, setActiveSidebarTab] = useState<SidebarTab>('pages');    // Pages vs Settings sidebar tab
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const [mobileSection, setMobileSection] = useState<'home' | 'blog' | 'projects'>('home');
+  const [mobileSection, setMobileSection] = useState<'home' | 'careers' | 'blog' | 'positions' | 'projects'>('home');
   const drawerSwipeStart = useRef<number | null>(null);
   const [homeOpen, setHomeOpen] = useState(true);        // Home page accordion expanded
   const [blogOpen, setBlogOpen] = useState(true);        // Blog accordion expanded
+  const [positionsOpen, setPositionsOpen] = useState(true);
   const [projectsOpen, setProjectsOpen] = useState(false); // Projects accordion expanded
   const [libraryOpen, setLibraryOpen] = useState(false);  // Content library accordion expanded
   const [activeHomeSection, setActiveHomeSection] = useState('hero');
@@ -849,11 +853,17 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
     [files.length],
   );
 
+  const positionFiles = useMemo(
+    () => files.filter((filePath) => filePath.startsWith(POSITIONS_PREFIX)).sort((left, right) => left.localeCompare(right)),
+    [files],
+  );
+
   /** Markdown files use a plain text editor. */
   const isMdFile = selectedFile?.endsWith('.md') ?? false;
 
   /** True when the selected file is a blog post JSON file (uses the block editor). */
   const isBlogPost = selectedFile?.startsWith(BLOG_POSTS_PREFIX) && selectedFile?.endsWith('.json');
+  const isCareerPosition = selectedFile?.startsWith(POSITIONS_PREFIX) && selectedFile?.endsWith('.json');
 
   /** Subset of files that live under the blog posts directory, alphabetically sorted. */
   const blogFiles = useMemo(
@@ -879,10 +889,12 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
       files.filter(
         (filePath) =>
           filePath !== HOME_PAGE_FILE &&
+          filePath !== CAREERS_PAGE_FILE &&
           filePath !== SITE_SETTINGS_FILE &&
           !filePath.startsWith(BLOG_POSTS_PREFIX) &&
           !filePath.startsWith(PROJECTS_PREFIX) &&
-          !filePath.startsWith(TESTIMONIALS_PREFIX),
+          !filePath.startsWith(TESTIMONIALS_PREFIX) &&
+          !filePath.startsWith(POSITIONS_PREFIX),
       ),
     [files],
   );
@@ -900,10 +912,15 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
   const previewUrl = useMemo(() => {
     if (!selectedFile) return '/';
     if (selectedFile === HOME_PAGE_FILE) return '/';
+    if (selectedFile === CAREERS_PAGE_FILE) return '/careers';
     if (selectedFile === SITE_SETTINGS_FILE) return '/';
     if (selectedFile.startsWith(BLOG_POSTS_PREFIX)) {
       const slug = selectedFile.replace(BLOG_POSTS_PREFIX, '').replace(/\.(md|json)$/i, '');
       return `/journal/${slug}`;
+    }
+    if (selectedFile.startsWith(POSITIONS_PREFIX)) {
+      const slug = selectedFile.replace(POSITIONS_PREFIX, '').replace(/\.json$/i, '');
+      return `/careers/${slug}`;
     }
     return '/';
   }, [selectedFile]);
@@ -1093,11 +1110,55 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
     }
   }
 
+  async function createCareerPosition() {
+    const title = prompt('Enter a title for the new position:');
+    if (!title?.trim()) return;
+    const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!slug) {
+      setError('Enter a position title containing letters or numbers.');
+      return;
+    }
+
+    const filePath = POSITIONS_PREFIX + slug + '.json';
+    setCreatingPosition(true);
+    setError(null);
+    try {
+      const listingResponse = await fetch('/api/cms/files', {
+        headers: { 'x-cms-password': password },
+      });
+      if (!listingResponse.ok) throw new Error('Could not check the position title.');
+      const listing = await listingResponse.json() as FileListResponse;
+      if (listing.files.includes(filePath)) {
+        setError('A position with this title already exists.');
+        return;
+      }
+
+      const content = JSON.stringify({ title: title.trim(), html: '' }, null, 2);
+      const response = await fetch(`/api/cms/files/${encodeURI(filePath)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-cms-password': password },
+        body: JSON.stringify({ content }),
+      });
+      const body = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? 'Failed to create position.');
+
+      setFiles((previous) => [...new Set([...previous, filePath])].sort());
+      selectFile(filePath);
+      setContent(content);
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Failed to create position.');
+    } finally {
+      setCreatingPosition(false);
+    }
+  }
+
   /** Selects a file in the sidebar. */
   function selectFile(filePath: string) {
     setMobileMoreOpen(false);
     if (filePath.startsWith(BLOG_POSTS_PREFIX)) setMobileSection('blog');
+    else if (filePath.startsWith(POSITIONS_PREFIX)) setMobileSection('positions');
     else if (filePath.startsWith(PROJECTS_PREFIX)) setMobileSection('projects');
+    else if (filePath === CAREERS_PAGE_FILE) setMobileSection('careers');
     else if (filePath === HOME_PAGE_FILE) setMobileSection('home');
     setSelectedFile(filePath);
     setGridView(null);
@@ -1194,7 +1255,9 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
           <div className="cms-mobile-section-list">
             {activeSidebarTab === 'pages' ? <>
               <button type="button" aria-current={mobileSection === 'home' ? 'true' : undefined} disabled={loadingFiles || !files.includes(HOME_PAGE_FILE)} onClick={() => openHomeSection(HOME_PAGE_SECTIONS[0].key)}>Home</button>
+              <button type="button" aria-current={mobileSection === 'careers' ? 'true' : undefined} disabled={loadingFiles || !files.includes(CAREERS_PAGE_FILE)} onClick={() => selectFile(CAREERS_PAGE_FILE)}>Careers</button>
               <button type="button" aria-current={mobileSection === 'blog' ? 'true' : undefined} disabled={loadingFiles || !blogFiles.length} onClick={() => selectFile(blogFiles[0])}>Blog</button>
+              <button type="button" aria-current={mobileSection === 'positions' ? 'true' : undefined} disabled={loadingFiles || !positionFiles.length} onClick={() => selectFile(positionFiles[0])}>Positions</button>
               <button type="button" aria-current={mobileSection === 'projects' ? 'true' : undefined} disabled={loadingFiles || !projectFiles.length} onClick={() => selectFile(projectFiles[0])}>Projects</button>
             </> : <button type="button" aria-current={selectedFile === SITE_SETTINGS_FILE ? 'true' : undefined} onClick={() => selectFile(SITE_SETTINGS_FILE)}>Site settings</button>}
           </div>
@@ -1375,6 +1438,130 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
                         </button>
                       ))
                     : null}</div>
+                </div>
+
+                <div style={{ marginBottom: '0.5rem', border: '1px solid #e7edf2', borderRadius: 10, padding: '0.3rem', background: '#fff' }}>
+                  <button
+                    type="button"
+                    onClick={() => selectFile(CAREERS_PAGE_FILE)}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      border: 'none',
+                      background: selectedFile === CAREERS_PAGE_FILE ? '#f0f2f5' : 'transparent',
+                      color: selectedFile === CAREERS_PAGE_FILE ? '#132030' : '#3a4a5a',
+                      borderRadius: 8,
+                      padding: '0.4rem 0.45rem',
+                      cursor: 'pointer',
+                      fontSize: '0.78rem',
+                      fontWeight: selectedFile === CAREERS_PAGE_FILE ? 600 : 500,
+                    }}
+                  >
+                    Careers page
+                  </button>
+                </div>
+
+                <div style={{ marginBottom: '0.5rem', border: '1px solid #e7edf2', borderRadius: 10, padding: '0.3rem', background: '#fff' }}>
+                  <button
+                    type="button"
+                    aria-expanded={positionsOpen}
+                    aria-controls="cms-position-items"
+                    onClick={() => setPositionsOpen((open) => !open)}
+                    style={{
+                      width: '100%',
+                      border: 'none',
+                      background: 'none',
+                      textAlign: 'left',
+                      padding: '0.35rem 0.25rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      color: '#142131',
+                      fontWeight: 700,
+                      fontSize: '0.75rem',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    Open positions
+                    {positionsOpen ? <LuChevronDown size={12} style={{ color: '#a0aab4' }} /> : <LuChevronRight size={12} style={{ color: '#a0aab4' }} />}
+                  </button>
+                  {positionsOpen && positionFiles.map((filePath) => (
+                    <div
+                      key={filePath}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.2rem',
+                        borderRadius: 8,
+                        background: selectedFile === filePath ? '#f0f2f5' : 'transparent',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectFile(filePath)}
+                        title={filePath}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          textAlign: 'left',
+                          border: 'none',
+                          background: 'transparent',
+                          color: selectedFile === filePath ? '#132030' : '#3a4a5a',
+                          borderRadius: 8,
+                          padding: '0.35rem 0.45rem',
+                          cursor: 'pointer',
+                          fontSize: '0.78rem',
+                          fontWeight: selectedFile === filePath ? 600 : 500,
+                        }}
+                      >
+                        {contentLabel(filePath)}
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete position"
+                        aria-label={`Delete ${contentLabel(filePath)}`}
+                        onClick={async () => {
+                          const label = contentLabel(filePath);
+                          if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return;
+                          try {
+                            const response = await fetch(`/api/cms/files/${encodeURI(filePath)}`, {
+                              method: 'DELETE',
+                              headers: { 'x-cms-password': password },
+                            });
+                            if (!response.ok) {
+                              const body = await response.json() as { error?: string };
+                              setError(body.error ?? 'Failed to delete position.');
+                              return;
+                            }
+                            if (selectedFile === filePath) setSelectedFile(null);
+                            await loadFiles();
+                          } catch (deleteError) {
+                            setError(deleteError instanceof Error ? deleteError.message : 'Failed to delete position.');
+                          }
+                        }}
+                        style={{ flexShrink: 0, border: 'none', background: 'transparent', color: '#c0392b', cursor: 'pointer', padding: '0.3rem 0.4rem', borderRadius: 6, display: 'flex', alignItems: 'center', opacity: 0.6 }}
+                        onMouseEnter={(event) => { event.currentTarget.style.opacity = '1'; }}
+                        onMouseLeave={(event) => { event.currentTarget.style.opacity = '0.6'; }}
+                      >
+                        <LuTrash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  {positionsOpen && (
+                    <button
+                      type="button"
+                      onClick={() => void createCareerPosition()}
+                      disabled={creatingPosition}
+                      style={{ width: '100%', textAlign: 'left', border: '1px dashed #cdd5dc', background: 'transparent', color: '#6b7b8c', borderRadius: 8, padding: '0.5rem', cursor: creatingPosition ? 'wait' : 'pointer', fontSize: '0.8rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.3rem' }}
+                    >
+                      <LuPlus size={14} /> {creatingPosition ? 'Creating position...' : 'New Position'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Blog */}
@@ -1828,7 +2015,7 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
                 <LuGripVertical className="cms-editor-grip" size={14} style={{ color: '#b0b8c1', flexShrink: 0 }} />
                 <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#132030', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   <span className="cms-desktop-editor-title">{editorTitle}</span>
-                  <span className="cms-mobile-editor-title">{activeSidebarTab === 'settings' ? 'Settings' : mobileSection === 'home' ? 'Home' : mobileSection === 'blog' ? 'Blog' : 'Projects'}</span>
+                  <span className="cms-mobile-editor-title">{activeSidebarTab === 'settings' ? 'Settings' : mobileSection === 'home' ? 'Home' : mobileSection === 'careers' ? 'Careers' : mobileSection === 'blog' ? 'Blog' : mobileSection === 'positions' ? 'Positions' : 'Projects'}</span>
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
@@ -1902,7 +2089,14 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
               <nav className="cms-mobile-form-picker" aria-label="Choose form">
                 {(mobileSection === 'home'
                   ? HOME_PAGE_SECTIONS
-                  : (mobileSection === 'blog' ? blogFiles : projectFiles).map(file => ({ key: file, label: contentLabel(file) }))
+                  : mobileSection === 'careers'
+                    ? [{ key: CAREERS_PAGE_FILE, label: 'Careers page' }]
+                    : (mobileSection === 'blog'
+                      ? blogFiles
+                      : mobileSection === 'positions'
+                        ? positionFiles
+                        : projectFiles
+                    ).map(file => ({ key: file, label: contentLabel(file) }))
                 ).map(form => {
                   const activeForm = mobileSection === 'home'
                     ? gridView === 'projects' ? 'projectsSection' : gridView === 'testimonials' ? 'testimonialsSection' : activeHomeSection
@@ -1920,6 +2114,11 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
               {(gridView === 'projects' || (!gridView && selectedFile?.startsWith(PROJECTS_PREFIX))) && (
                 <button type="button" disabled={creatingProject || saving} onClick={() => void createFeaturedProject()} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', border: '1px dashed #de692e', borderRadius: 10, background: '#fff8f3', color: '#a74d20', font: 'inherit', fontSize: '0.85rem', fontWeight: 600, cursor: creatingProject ? 'wait' : 'pointer' }}>
                   <LuPlus size={16} /> {creatingProject ? 'Creating project...' : 'Add featured project'}
+                </button>
+              )}
+              {isCareerPosition && (
+                <button type="button" disabled={creatingPosition || saving} onClick={() => void createCareerPosition()} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%', marginBottom: '0.75rem', padding: '0.5rem 0.75rem', border: '1px dashed #de692e', borderRadius: 10, background: '#fff8f3', color: '#a74d20', font: 'inherit', fontSize: '0.85rem', fontWeight: 600, cursor: creatingPosition ? 'wait' : 'pointer' }}>
+                  <LuPlus size={16} /> {creatingPosition ? 'Creating position...' : 'Add another position'}
                 </button>
               )}
               {gridView ? (
@@ -1952,6 +2151,10 @@ export default function CmsDashboard({ initialPassword }: { initialPassword: str
                 <p style={{ color: '#4a6276', padding: '0.5rem 0', fontSize: '0.85rem' }}>Loading...</p>
               ) : isBlogPost ? (
                 <BlogEditor key={selectedFile} content={content} onChange={setContent} password={password} />
+              ) : selectedFile === CAREERS_PAGE_FILE ? (
+                <CareersPageEditor key={selectedFile} content={content} onChange={setContent} password={password} />
+              ) : isCareerPosition ? (
+                <CareerPositionEditor key={selectedFile} content={content} onChange={setContent} password={password} />
               ) : isMdFile ? (
                 <textarea
                   value={content}

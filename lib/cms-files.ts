@@ -183,6 +183,7 @@ export async function writeEditableContentFile(relativePath: string, content: st
   // writing directly to GitHub as the primary store.
   let localWriteOk = false;
   try {
+    await fs.mkdir(path.dirname(absolutePath), { recursive: true });
     await fs.writeFile(absolutePath, content, 'utf8');
     localWriteOk = true;
   } catch (err: unknown) {

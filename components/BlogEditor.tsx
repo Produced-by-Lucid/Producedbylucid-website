@@ -27,7 +27,7 @@ import {
   LuPlay,
   LuType,
 } from 'react-icons/lu';
-import type { BlogBlock, BlogPostData } from '@/lib/site-types';
+import type { BlogBlock, BlogPostData, CareersPageContent } from '@/lib/site-types';
 
 // ---------------------------------------------------------------------------
 // Styles
@@ -736,10 +736,12 @@ function RichTextArea({
   initialValue,
   onChange,
   password,
+  allowButtons = false,
 }: {
   initialValue: string;
   onChange: (html: string) => void;
   password: string;
+  allowButtons?: boolean;
 }) {
   // ── Slash state ──────────────────────────────────────────────────────────
   const slashRef = useRef<SlashState>(INIT_SLASH);
@@ -893,11 +895,31 @@ function RichTextArea({
     else if (editor.isActive('link')) editor.chain().focus().unsetLink().run();
   };
 
+  const addButton = () => {
+    const selection = editor.state.selection;
+    const selectedText = editor.state.doc.textBetween(selection.from, selection.to);
+    const label = selectedText || window.prompt('Button label:');
+    if (!label) return;
+    const url = window.prompt('Button URL:');
+    if (!url) return;
+
+    if (selection.empty) {
+      editor.chain().focus().insertContent({
+        type: 'text',
+        text: label,
+        marks: [{ type: 'link', attrs: { href: url, class: 'career-button' } }],
+      }).run();
+    } else {
+      editor.chain().focus().setLink({ href: url, class: 'career-button' }).run();
+    }
+  };
+
   return (
     <div className="blog-rich-editor" style={{ border: '1px solid #d5dde6', borderRadius: 12, overflow: 'visible', background: '#fff', position: 'relative' }}>
 
       {/* Toolbar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.15rem', padding: '0.45rem 0.6rem', borderBottom: '1px solid #e7edf2', background: '#f9fafb', borderRadius: '12px 12px 0 0' }}>
+      {/* Negative top cancels the scroll panel's padding so the toolbar sits flush under the header. */}
+      <div style={{ position: 'sticky', top: '-0.65rem', zIndex: 5, display: 'flex', flexWrap: 'wrap', gap: '0.15rem', padding: '0.45rem 0.6rem', borderBottom: '1px solid #e7edf2', background: '#f9fafb', borderRadius: '12px 12px 0 0' }}>
         <TipBtn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold"><strong>B</strong></TipBtn>
         <TipBtn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic"><em>I</em></TipBtn>
         <TipBtn onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline"><u>U</u></TipBtn>
@@ -912,6 +934,7 @@ function RichTextArea({
         <TipBtn onClick={() => editor.chain().focus().toggleCodeBlock().run()} active={editor.isActive('codeBlock')} title="Code block">{'{ }'}</TipBtn>
         <div style={{ width: 1, background: '#dde3ea', margin: '0.1rem 0.2rem' }} />
         <TipBtn onClick={addLink} active={editor.isActive('link')} title="Link">🔗</TipBtn>
+        {allowButtons && <TipBtn onClick={addButton} active={false} title="Add button">Button</TipBtn>}
         <TipBtn onClick={() => setShowImagePicker((v) => !v)} active={showImagePicker} title="Insert image"><LuImage size={13} /></TipBtn>
         <TipBtn onClick={() => editor.chain().focus().setHorizontalRule().run()} active={false} title="Divider">—</TipBtn>
         <div style={{ flex: 1 }} />
@@ -954,6 +977,114 @@ function RichTextArea({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+export function CareerPositionEditor({
+  content,
+  onChange,
+  password,
+}: {
+  content: string;
+  onChange: (content: string) => void;
+  password: string;
+}) {
+  const position = useMemo<{ title: string; html: string } | null>(() => {
+    try {
+      const parsed = JSON.parse(content);
+      return { title: parsed.title ?? '', html: parsed.html ?? '' };
+    } catch {
+      return null;
+    }
+  }, [content]);
+
+  if (!position) {
+    return (
+      <div style={{ padding: '1rem', color: '#9f2538', background: '#fff6f7', borderRadius: 12, border: '1px solid #f3ced5', fontSize: '0.92rem' }}>
+        This position could not be loaded because its saved content is invalid.
+      </div>
+    );
+  }
+
+  function updatePosition(patch: Partial<typeof position>) {
+    onChange(JSON.stringify({ ...position, ...patch }, null, 2));
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      <section style={{ ...blockCardStyle, background: '#fff', borderColor: '#ddd', borderRadius: 18 }}>
+        <div>
+          <label style={labelStyle}>Display title</label>
+          <input
+            type="text"
+            value={position.title}
+            onChange={(event) => updatePosition({ title: event.target.value })}
+            style={{ ...inputBase, fontWeight: 700, fontSize: '1.05rem' }}
+            placeholder="Position title"
+          />
+        </div>
+      </section>
+      <div style={{ fontWeight: 700, fontSize: '0.78rem', color: '#3a4a5a', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        Position description
+      </div>
+      <RichTextArea
+        initialValue={position.html}
+        onChange={(html) => updatePosition({ html })}
+        password={password}
+        allowButtons
+      />
+    </div>
+  );
+}
+
+export function CareersPageEditor({
+  content,
+  onChange,
+  password,
+}: {
+  content: string;
+  onChange: (content: string) => void;
+  password: string;
+}) {
+  const page = useMemo<CareersPageContent | null>(() => {
+    try {
+      return JSON.parse(content) as CareersPageContent;
+    } catch {
+      return null;
+    }
+  }, [content]);
+
+  if (!page) {
+    return (
+      <div style={{ padding: '1rem', color: '#9f2538', background: '#fff6f7', borderRadius: 12, border: '1px solid #f3ced5', fontSize: '0.92rem' }}>
+        The careers page could not be loaded because its saved content is invalid.
+      </div>
+    );
+  }
+
+  function updatePage(patch: Partial<CareersPageContent>) {
+    onChange(JSON.stringify({ ...page, ...patch }, null, 2));
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      <div>
+        <label style={labelStyle}>Title</label>
+        <textarea rows={2} value={page.title ?? ''} onChange={(e) => updatePage({ title: e.target.value })} style={{ ...inputBase, resize: 'vertical' }} />
+      </div>
+      <div>
+        <label style={labelStyle}>Page content</label>
+        <RichTextArea initialValue={page.body ?? ''} onChange={(body) => updatePage({ body })} password={password} allowButtons />
+      </div>
+      <div>
+        <label style={labelStyle}>Positions heading</label>
+        <input type="text" value={page.positionsHeading ?? ''} onChange={(e) => updatePage({ positionsHeading: e.target.value })} style={inputBase} />
+      </div>
+      <div>
+        <label style={labelStyle}>Social prompt</label>
+        <input type="text" value={page.socialPrompt ?? ''} onChange={(e) => updatePage({ socialPrompt: e.target.value })} style={inputBase} />
+      </div>
     </div>
   );
 }

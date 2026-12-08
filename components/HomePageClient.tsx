@@ -106,6 +106,7 @@ export default function HomePageClient({
           testimonials={testimonials}
           blogSection={home.blogSection}
           posts={posts}
+          pagesLinks={settings.PagesLinks}
         />
       </div>
     </div>
